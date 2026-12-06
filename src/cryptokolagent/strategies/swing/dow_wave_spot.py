@@ -3,14 +3,15 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from cryptokolagent.analysis.market_structure.replay_swings import ConfirmedSwings, DailyStructure, Pivot
 from cryptokolagent.domain.market_data import Candle
-from cryptokolagent.domain.replay import Decision, Setup, StopUpdate
+from cryptokolagent.domain.replay import Decision, Setup
 from cryptokolagent.domain.sentiment import FearGreedReading
 
 POSITION = "spot_correction"
+CASH_FRACTION_PER_SIGNAL = 0.10
 
 
 @dataclass(frozen=True)
@@ -21,8 +22,6 @@ class Correction:
     primary_floor: Pivot
     fear: FearGreedReading | None
     first_low: Pivot
-    armed_at: datetime | None = None
-    trail: float | None = None
 
     @property
     def event_id(self) -> str:
@@ -63,7 +62,7 @@ class DowWaveSpot:
             self.last_fear = reading
         new_low = self._update_pivots(candle)
         if self.active is not None:
-            return self._advance(candle, daily, self.active, new_low)
+            return self._advance(candle, daily, self.active)
         if not new_low or daily.trend != 1 or tuple(side for side, _ in self.points) != (1, -1, 1, -1):
             return Decision()
         peak, first_low, bounce, trough = (point for _, point in self.points)
@@ -79,48 +78,26 @@ class DowWaveSpot:
         if self.require_sentiment and fear is None:
             return Decision(events=("SPOT_CORRECTION_WITHOUT_FEAR",))
         self.active = Correction(peak, bounce, trough, floor, fear, first_low)
-        decision = self._advance(candle, daily, self.active, new_low=False)
+        decision = self._advance(candle, daily, self.active)
         return replace(decision, events=("SPOT_ABC_CORRECTION_CONFIRMED", *decision.events))
 
-    def _advance(self, candle: Candle, daily: DailyStructure, wave: Correction, new_low: bool) -> Decision:
+    def _advance(self, candle: Candle, daily: DailyStructure, wave: Correction) -> Decision:
         if daily.trend == -1 or candle.close <= wave.primary_floor.price:
             self.active = None
-            return Decision(
-                exit_reason="SPOT_DOW_TREND_INVALIDATED", exit_event_id=wave.event_id,
-                events=("SPOT_DOW_TREND_INVALIDATED",),
-                exit_evidence=(("daily_trend", daily.trend), ("daily_support", wave.primary_floor.price),
-                               ("confirmation_close", candle.close)),
-            )
-        if wave.armed_at is None:
-            if candle.low < wave.trough.price or candle.high >= wave.peak.price:
-                self.active = None
-                return Decision(events=("SPOT_WAVE_INVALIDATED",))
-            if daily.trend != 1 or candle.close <= wave.bounce.price:
-                return Decision(regime_active=True)
-            self.active = replace(wave, armed_at=candle.close_time_utc)
-            setup = Setup(
-                POSITION, 1, wave.trough.price, wave.peak.price, candle.close_time_utc,
-                wave.trough.origin_at, "DOW_ABC_WAVE_RECLAIM", event_id=wave.event_id,
-                source_level=wave.bounce.price, single_use=True, sentiment=wave.fear,
-                evidence=(("daily_support", wave.primary_floor.price), ("daily_trend", daily.trend),
-                          ("wave_a_low", wave.first_low.price), ("wave_c_low", wave.trough.price),
-                          ("wave_peak", wave.peak.price), ("confirmation_close", candle.close)),
-            )
-            return Decision((setup,), regime_active=True, events=("SPOT_B_WAVE_RECLAIMED",))
-        if candle.low <= (wave.trail or wave.trough.price) or candle.high > wave.peak.price:
+            return Decision(events=("SPOT_DOW_TREND_INVALIDATED",))
+        if candle.low < wave.trough.price or candle.high >= wave.peak.price:
             self.active = None
-            return Decision()
-        if new_low:
-            pivot = self.swings.lows[-1]
-            if pivot.origin_at > wave.armed_at and max(wave.bounce.price, wave.trail or 0) < pivot.price < wave.peak.price:
-                self.active = replace(wave, trail=pivot.price)
-                return Decision(
-                    regime_active=True,
-                    stop_updates=(StopUpdate(
-                        POSITION, pivot.price, pivot.known_at, pivot.origin_at, wave.event_id,
-                        (("breakout_boundary", wave.bounce.price), ("previous_stop", wave.trail or wave.trough.price),
-                         ("direction", 1), ("confirmation_close", candle.close)),
-                    ),),
-                    events=("SPOT_CONFIRMED_HIGHER_LOW_TRAIL",),
-                )
-        return Decision(regime_active=True)
+            return Decision(events=("SPOT_WAVE_INVALIDATED",))
+        if daily.trend != 1 or candle.close <= wave.bounce.price:
+            return Decision(regime_active=True)
+        self.active = None
+        setup = Setup(
+            POSITION, 1, wave.trough.price, None, candle.close_time_utc,
+            wave.trough.origin_at, "DOW_ABC_WAVE_RECLAIM", event_id=wave.event_id,
+            source_level=wave.bounce.price, single_use=True, sentiment=wave.fear,
+            evidence=(("daily_support", wave.primary_floor.price), ("daily_trend", daily.trend),
+                      ("wave_a_low", wave.first_low.price), ("wave_c_low", wave.trough.price),
+                      ("wave_peak", wave.peak.price), ("confirmation_close", candle.close)),
+            cash_fraction=CASH_FRACTION_PER_SIGNAL,
+        )
+        return Decision((setup,), regime_active=True, events=("SPOT_B_WAVE_RECLAIMED",))

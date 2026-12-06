@@ -22,24 +22,33 @@ Follow BTCUSDT, ETHUSDT, and SOLUSDT across spot and perpetual markets. Inspect 
 | Structural Reversal | Perpetual | Strategy A v35 with daily zones and hourly execution | Frozen paper strategy |
 | Quantitative Event-Driven | Perpetual | 20-day range breakout, structural trailing and daily-aligned failed-breakout reversals | Frozen paper strategy |
 | Multi-Scale Smart Money | Perpetual | Daily bias, 4H sweep in matching Fear & Greed conditions, then structure shift and passive retest | Frozen paper strategy |
-| Dow Wave | Spot | Daily uptrend, 4H ABC correction during fear, then B-leg reclaim | Frozen long-only paper strategy |
+| Dow Wave | Spot | Accumulate BTC on confirmed 4H B-leg reclaims after fearful pullbacks in a daily uptrend | Frozen long-only paper strategy |
 
 See the [research architecture and strategy contracts](docs/architecture/RESEARCH_PLATFORM.md).
 
 ## Historical backtest results
 
-The frozen BTCUSDT strategies were replayed on the full saved history from **2020-01-01 UTC** through the latest closed candles in the publication snapshot. The dates in the table include the full UTC day. Structural Reversal uses 2020 to warm up and first allows trades on 2021-01-01. Each strategy was replayed in a separate simulated account.
+BTCUSDT data covers 2020-01-01 through the latest saved candle for each market. Dates below are UTC and include the full end day. Each strategy starts with a separate simulated account. Structural Reversal uses 2020 as warm-up before enabling entries on 2021-01-01.
 
-| Strategy | Market | Data through (UTC) | Closed trades | Win rate | Net R | Max drawdown | Base PF | Stress PF |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Structural Reversal v35 | Perpetual | 2026-12-04 | 26 | 73.08% | +23.11 R | 2.04% | 4.24 | — |
-| Quantitative Event-Driven | Perpetual | 2026-12-04 | 171 | 34.50% | +96.59 R | 17.56% | 1.87 | 1.59 |
-| Multi-Scale Smart Money | Perpetual | 2026-12-04 | 34 | 52.94% | +2.21 R | 11.31% | 1.25 | 1.07 |
-| Dow Wave | Spot | 2026-12-05 | 11 | 81.82% | +3.59 R | 4.31% | 4.05 | 3.24 |
+### Perpetual strategies
 
-- **Metrics.** Profit factor (PF) divides the sum of positive net P&L by the absolute sum of negative net P&L on closed trades. Net R sums each closed trade’s result in units of its initial risk. Drawdown is the largest peak-to-trough equity decline marked at execution-bar closes. Trade count, win rate, Net R and drawdown use the base cost model. Stress PF uses higher modeled costs. Dow Wave closed 9 trades under stress. Structural Reversal supports the frozen base cost model.
-- **Inputs.** The perpetual replay uses the continuous 1H, 4H and daily Binance snapshots. The spot replay joins the historical 1H and 15-minute candles to checksum-verified Binance Data Vision archives. It uses 15-minute execution when four quarters reconcile to the recorded hourly OHLC and falls back to a recorded hourly bar in 16 cases in the replay window. There are 32 missing spot hours in the historical source. Incomplete 4H and daily buckets are excluded from spot signals. The Alternative.me snapshot runs through 2026-12-06 UTC with the next-UTC-day availability rule.
-- **Interpretation.** Smart Money was below the 1.50 base PF review threshold. Dow Wave’s 11 closed trades give it a small historical sample. These figures describe historical simulated performance under each strategy’s cost model.
+| Strategy | Start (UTC) | End (UTC) | Closed trades | Win rate | Net R | Max drawdown | Profit factor |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Structural Reversal v35 | 2021-01-01 | 2026-12-04 | 26 | 73.08% | +23.11 R | 2.04% | 4.24 |
+| Quantitative Event-Driven | 2020-01-01 | 2026-12-04 | 171 | 34.50% | +96.59 R | 17.56% | 1.87 |
+| Multi-Scale Smart Money | 2020-01-01 | 2026-12-04 | 34 | 52.94% | +2.21 R | 11.31% | 1.25 |
+
+Profit factor divides positive closed-trade P&L by the absolute value of negative closed-trade P&L. Net R sums results in units of initial trade risk. Max drawdown measures peak-to-trough marked equity at execution-bar closes. The perpetual results use their existing base execution assumptions. Smart Money's PF of 1.25 was below the 1.50 review threshold.
+
+### Dow Wave spot accumulation
+
+| Strategy | Start (UTC) | End (UTC) | Purchases | BTC held at end | Gross account return | Max drawdown | Buy-and-hold return |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Dow Wave | 2020-01-01 | 2026-12-05 | 11 | 0.382003 | +95.94% | 62.49% | +498.71% |
+
+Dow Wave starts with 10,000 USDT in cash. After each distinct confirmed 4H reclaim, it spends 10% of remaining cash at the next observed open with volume, provided the open is above the C-wave low. Purchased BTC stays invested through the final close. Ending equity includes unspent cash. The spot figures use gross returns before execution costs. The benchmark invests all starting cash at the first tradable open in the same window and holds it through the final close.
+
+The extended spot dataset joins the historical hourly and quarter-hour candles to checksum-verified Binance Data Vision archives. The replay uses reconciled 15-minute execution and recorded hourly candles as fallback. Spot signals use complete 4H and daily UTC buckets. The Alternative.me snapshot runs through 2026-12-06 UTC with next-day availability.
 
 ## Install and run on Windows
 
@@ -65,7 +74,7 @@ For terminal startup, keep a worker running in one terminal and launch the API i
 ./scripts/run_research.ps1 -Role Api -Language en
 ```
 
-Open [the research dashboard](http://127.0.0.1:8769/research). It shows the cost model, yearly simple returns, sample counts, drawdown and recent trades. Each completed replay has a downloadable JSON execution ledger. The legacy recommendations dashboard has its own [startup instructions](docs/operations/READ_ONLY_DASHBOARD.md).
+Open [the research dashboard](http://127.0.0.1:8769/research). It shows annual returns, drawdown and recent trades or spot purchases. Each completed replay has a downloadable JSON execution ledger. The legacy recommendations dashboard has its own [startup instructions](docs/operations/READ_ONLY_DASHBOARD.md).
 
 ## Try the installed project with demo data
 
@@ -99,15 +108,15 @@ The command downloads the 64 monthly BTCUSDT USD-M futures archives from January
 $env:PYTHONPATH = "$PWD\src;$PWD"
 python -m cryptokolagent.interfaces.cli.research run quant_event_aligned --scenario base --out var/reports/quant_event_aligned.json
 python -m cryptokolagent.interfaces.cli.research run smart_money_sentiment --scenario base --out var/reports/smart_money_sentiment.json
-python -m cryptokolagent.interfaces.cli.research run spot_dow_wave_fear --scenario stress --out var/reports/spot_dow_wave_stress.json
+python -m cryptokolagent.interfaces.cli.research run spot_dow_wave_fear --scenario base --out var/reports/spot_dow_wave_accumulation.json
 python -m cryptokolagent.interfaces.cli.research run structural_reversal --out var/reports/structural_reversal.json
 ```
 
 Quant and Smart Money use the 4H and daily `BTC_USDT_PERPETUAL_*.csv` files in `data/rawdata`. Dow Wave uses the separate `btc_1h_data_2018_to_2025.csv` spot cache for hourly execution and derives complete 4H and daily UTC candles for signals. Smart Money and Dow Wave read `BTC_FEAR_GREED.json`, applying each reading from the following UTC day. Strategy A uses the hash-verified frozen inputs and its 1% per-order and 3% aggregate risk settings. Each active replay records SHA-256 digests of the inputs it used.
 
-Quant, Smart Money and Dow Wave schedule decisions after closed 4H candles and use daily observations only after the daily close. Simulated orders become eligible after the signal close, on the next 4H perpetual bar or next observed spot hour with trades. Sizing accounts for stop distance, adverse stop slippage and fees, with a 3% planned risk budget and gross entry notional capped at equity. Spot entries are cash-funded, including the purchase fee, and have zero funding. Perpetual funding is modeled as an adverse cost. Gaps can push realized losses beyond planned risk. Passive fills require a price breach, and stops take precedence when bar data cannot establish the order of a stop and target.
+Quant, Smart Money and Dow Wave schedule decisions after closed 4H candles and use daily observations only after the daily close. Quant and Smart Money size perpetual entries against stop distance and keep gross entry notional at or below equity. Gaps can push realized losses beyond planned risk. The cash-funded Dow Wave replay adds a spot purchase after each eligible signal and marks the combined inventory through the end of the window.
 
-The reports count trade metrics by completed exits and calculate yearly simple return against initial capital. Each strategy runs with its own account. Quant, Smart Money and Dow Wave can trade from the first supported execution bar on or after 2020-01-01 UTC. Strategy A uses the dates configured by its embedded runtime.
+The perpetual reports count trade metrics by completed exits. Dow Wave reports purchase count and marked account return. Perpetual yearly simple returns use initial capital. Spot period returns use the opening equity of each period. Quant, Smart Money and Dow Wave can trade from the first supported execution bar on or after 2020-01-01 UTC. Strategy A uses the dates configured by its embedded runtime.
 
 Run the profit-factor audit against local replay inputs. Set `--updated-cache-dir` to the saved cache containing extended perpetual 4H and daily files. The audit checks both files against the historical prefix.
 
@@ -128,7 +137,7 @@ $env:PYTHONPATH = "$PWD\src;$PWD"
 python -m pytest -q -rs
 ```
 
-The clean release checkout passed 318 tests. Four fixture-based tests were skipped because they require optional historical inputs. Separately, all seven strategy and cost-scenario combinations passed with local historical inputs. The replay reports had the same SHA-256 digests before and after moving the frozen baseline out of the repository.
+The clean release checkout passed 319 tests. Four fixture-based tests were skipped because they require optional historical inputs. Separately, all six current strategy and scenario combinations passed with local historical inputs. The verification command checks that each completed execution report matches its published evidence digest.
 
 ## API and worker
 

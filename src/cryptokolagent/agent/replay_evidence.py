@@ -12,13 +12,17 @@ def build_replay_evidence(job_id: str, report: dict) -> dict:
     if report["schema"] == "cka.research.replay.v1":
         facts: dict[str, Any] = {
             "market-data": report["data"],
-            "cost-scenario": report["costs"],
             "full-window": report["metrics"],
-            "later-entry-cohort": {
+        }
+        if report.get("account_model") == "SPOT_ACCUMULATION":
+            facts["valuation-window"] = {"from": report["trade_from"], "through": report["through"]}
+            facts["account-model"] = report["account_model"]
+        else:
+            facts["cost-scenario"] = report["costs"]
+            facts["later-entry-cohort"] = {
                 "from": report["split_at"],
                 **report["holdout_entry_cohort"],
-            },
-        }
+            }
         if "dataset" in report:
             facts["dataset-kind"] = report["dataset"]
         if "diagnostics" in report:

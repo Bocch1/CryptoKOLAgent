@@ -50,15 +50,18 @@ def trade_plan(observation, market, source, report, *, signal_frame):
         if market == "SPOT" and setup.side < 0:
             continue
         action = ("LONG" if setup.side > 0 else "SHORT") if market == "PERPETUAL" else "BUY"
+        accumulating = market == "SPOT" and setup.cash_fraction is not None
         steps.append({
             **context, "action": action, "order_type": "LIMIT" if setup.limit is not None else "NEXT_OPEN",
-            "entry": setup.limit, "stop": setup.stop, "targets": [] if setup.target is None else [setup.target],
+            "entry": setup.limit, "stop": None if accumulating else setup.stop,
+            "targets": [] if setup.target is None else [setup.target],
             "reason_code": ENTRY_REASONS.get(setup.reason, "ENTRY_CONFIRMED"), "reference_level": setup.source_level,
             "triggered_at": setup.known_at, "anchor_at": setup.anchor_at, "evidence": dict(setup.evidence),
             "sentiment_score": setup.sentiment.score if setup.sentiment is not None else None,
             "sentiment_at": setup.sentiment.observed_at if setup.sentiment is not None else None,
             "sentiment_classification": setup.sentiment.classification if setup.sentiment is not None else None,
-            "management": "TRAIL" if setup.target is None else None,
+            "management": "ACCUMULATE" if accumulating else ("TRAIL" if setup.target is None else None),
+            **({"cash_fraction": setup.cash_fraction} if accumulating else {}),
         })
 
     if decision.stop_updates:

@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from cryptokolagent.analysis.market_structure.replay_swings import DailyStructure, Pivot
+from cryptokolagent.agent.replay_evidence import build_replay_evidence
 from cryptokolagent.application.research_service import replay_runtime_key, strategy_catalog, supports_replay
 from cryptokolagent.backtesting.policy_replay import run_policy_replay
 from cryptokolagent.domain.market_data import Candle
@@ -42,7 +43,9 @@ def test_catalog_has_three_perpetual_strategies_and_one_spot_strategy():
     assert all(row["status"] == "FROZEN_PAPER" for row in primary)
     assert not supports_replay("adaptive_grid", "base")
     assert not supports_replay("quant_kol_v1_frozen", "base")
-    assert replay_runtime_key("spot_dow_wave_fear") == "local-v1@btc-spot-1h-replay-v2"
+    assert replay_runtime_key("spot_dow_wave_fear") == "local-v2@btc-spot-accumulation-v1"
+    assert supports_replay("spot_dow_wave_fear", "base")
+    assert not supports_replay("spot_dow_wave_fear", "stress")
 
 
 def test_spot_aggregates_only_complete_signal_bars(tmp_path):
@@ -109,7 +112,7 @@ def test_spot_abc_uses_known_fear_and_close_confirmation():
         signals.append(policy.close(candle, daily))
     assert not any(signal.setups for signal in signals[:-1])
     setup, = signals[-1].setups
-    assert (setup.side, setup.stop, setup.target, setup.source_level) == (1, 82, 110, 102)
+    assert (setup.side, setup.stop, setup.target, setup.source_level, setup.cash_fraction) == (1, 82, None, 102, 0.1)
     assert setup.sentiment == fear and setup.known_at == START + 60 * HOUR - TICK
 
 
@@ -147,3 +150,34 @@ def test_spot_uses_next_available_hour_and_hourly_protection():
     assert trade["exit_reason"] == "STRUCTURAL_STOP"
     assert trade["modeled_funding"] == 0
     assert report["metrics"]["execution_bars"] == 6
+
+
+def test_accumulation_fills_each_wave_once_and_keeps_btc_through_invalidation():
+    class Signal:
+        def close(self, candle, daily):
+            hour = (candle.open_time_utc - START) // HOUR
+            if hour == 8:
+                return Decision(exit_positions=True)
+            return Decision((Setup(
+                "spot", 1, 95, None, candle.close_time_utc, candle.open_time_utc, "TEST",
+                event_id="first" if hour < 8 else "second", single_use=True, cash_fraction=0.1,
+            ),))
+
+    signals = tuple(_bar(hour, 101, 99, 100, hours=4) for hour in (0, 4, 8, 12))
+    hourly = tuple(_bar(hour, 102, 90, 100) for hour in range(17))
+    strategy = ReplayStrategy(
+        "test", "Test", "v1", Signal, RiskLimits(cash_only=True), market_type="SPOT", accumulate_spot=True,
+    )
+    report = run_policy_replay(
+        strategy, CandleSeries("4h", "x", signals), CandleSeries("1d", "x", (_bar(-24, 102, 99, 100, hours=24),)),
+        {"kind": "TEST"}, "base", execution=CandleSeries("1h", "x", hourly), trade_from=START,
+    )
+    assert [(buy["entered_at"], buy["cash_spent"]) for buy in report["purchases"]] == [
+        ((START + 4 * HOUR).isoformat(), 1000), ((START + 16 * HOUR).isoformat(), 900),
+    ]
+    assert report["metrics"]["btc_held"] == pytest.approx(19)
+    assert report["metrics"]["cash_remaining"] == 8100
+    assert report["metrics"]["ending_marked_equity"] == 10000
+    assert "profit_factor" not in report["metrics"] and "costs" not in report
+    evidence = build_replay_evidence("test", report)
+    assert any(fact["id"] == "valuation-window" for fact in evidence["facts"])

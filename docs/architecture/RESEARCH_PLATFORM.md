@@ -31,6 +31,7 @@ flowchart TD
 | `backtesting/policy_replay.py` | Event clock, daily joins, metrics and the final research report |
 | `risk/replay_sizing.py` | Per-entry risk budget, shared concurrent reserve and gross entry notional cap |
 | `execution/paper_replay.py` | Opening gaps, protective orders, conservative intrabar fills and costs |
+| `execution/spot_accumulation.py` | Cash-funded spot purchases, inventory and closing equity |
 | `application/research_service.py` | Catalog, replay dispatch and the frozen Strategy A adapter |
 | `application/policy_shadow.py` | Read-only cache freshness and as-of decision inspection |
 | `infrastructure/research_jobs.py` | Durable jobs, runtime version pinning, claim leases and recovery |
@@ -42,11 +43,13 @@ The existing recommendation engine and extension SPI have separate entry points.
 
 ## Event and execution ordering
 
-Each 4H perpetual bar or observed spot hour with trades executes eligible intents from an earlier close. Existing opening stops and targets resolve before scheduled structural exits and stop updates. New entries use equity and reserves observable at the opening. The engine checks intrabar stops before resting targets, requires a strict breach for a passive fill, and skips ambiguous two-sided entry when the open gives no ordering information. New intrabar entries receive protection on the fill bar. Their targets become eligible on a later bar.
+Each execution bar with eligible orders processes decisions from an earlier close. For perpetual positions, existing opening stops and targets resolve before scheduled structural exits and stop updates. New entries use equity and reserves observable at the opening. The engine checks intrabar stops before resting targets, requires a strict breach for a passive fill, and skips ambiguous two-sided entry when the open gives no ordering information. New intrabar entries receive protection on the fill bar. Their targets become eligible on a later bar.
 
 At a 4H signal close, the runner applies daily candles whose close is at or before that close and calls the strategy with that snapshot. Spot signal candles require all hourly intervals in their UTC bucket. The spot loader counts missing and shortened hours and preserves the observed hourly execution feed. A daily Fear & Greed observation becomes eligible at midnight on the following UTC day and expires after one day. Confirmed pivots carry both their wick origin and their later confirmation time. A setup binds the originating event to its stop and next-bar eligibility. Closed reports record the initial risk, opening timestamp, initial and last protective stop, execution reason, fees, and modeled funding.
 
-Each new replay caps planned, aggregate, stop-based risk at 3% of equity and planned gross entry notional at 1×. Spot permits one long cash position and reserves the purchase fee in addition to the entry notional. Spot base costs are 0.10% per fill and 0.05% taker slippage with zero funding. The stress case doubles the rates. Adverse opening gaps and modeled perpetual funding can increase realized losses beyond the initial risk reserve. OHLCV breach fills model no exchange queue ranking, venue rounding or liquidations. Base and stress costs are recorded for each market.
+The perpetual replay caps planned stop-based risk and gross entry notional through its risk profile. Adverse opening gaps and modeled funding can increase losses beyond the initial reserve. OHLCV breach fills model no exchange queue ranking, venue rounding or liquidations.
+
+Dow Wave is a gross spot accumulation replay. It spends 10% of remaining cash per distinct setup at the next observed open with volume. An open at or below the C-wave low cancels that purchase. Previous purchases stay invested, and the portfolio is marked at each execution close. The comparison invests all initial cash at the first tradable open in the same window and holds until the final close.
 
 ## Strategy state machines
 
@@ -54,7 +57,7 @@ Each new replay caps planned, aggregate, stop-based risk at 3% of equity and pla
 | --- | --- | --- |
 | Quantitative Event-Driven `quant_event_aligned` | A 4H close crosses the high or low of the previous 20 closed daily bars. A second 4H close accepts the break. A failed break opens an opposite-side setup only when confirmed daily structure supports that side. | Initial breakout protection uses the confirmation sequence wick. Later confirmed favorable pivots can tighten protection. A failed breakout closes the original trade. Its separate reversal uses the episode extreme and the opposite side of the daily range. |
 | Multi-Scale Smart Money `smart_money_sentiment` | Confirmed daily bias and a 4H sweep and reclaim of a confirmed pivot. The sweep requires Fear or Extreme Fear for longs, or Greed or Extreme Greed for shorts. A later structure shift arms one passive retest. | The sweep wick defines invalidation. A previously confirmed opposite pivot supplies the objective. Daily bias loss retires the setup and may exit its matching position. |
-| Dow Wave `spot_dow_wave_fear` | Higher confirmed highs and lows on daily bars. An alternating 4H swing sequence forms a lower B rebound and lower C trough above the prior daily structural low. Fear must become available during the correction. A close above B arms one spot purchase. | The C wick defines initial invalidation and the pre-correction peak supplies the objective. Confirmed higher 4H lows above B can raise protection. A daily bearish reversal or a close at or below the anchored daily floor exits the position. |
+| Dow Wave `spot_dow_wave_fear` | Higher confirmed highs and lows on daily bars. An alternating 4H swing sequence forms a lower B rebound and lower C trough above the prior daily structural low. Fear must become available during the correction. A close above B arms one spot purchase. | The C wick invalidates the pending purchase. A bearish daily reversal retires an unconfirmed setup. Repeated confirmed setups add to spot inventory and existing holdings remain invested. |
 
 Dow Wave uses a price-based Dow trend definition and a mechanical subset of Elliott's corrective wave structure. The three policies in the table and the embedded Structural Reversal runtime form the released lineup.
 
@@ -62,11 +65,11 @@ Dow Wave uses a price-based Dow trend definition and a mechanical subset of Elli
 
 API submissions pin the strategy version and replay-engine version. Completed SQLite reports remain readable after an upgrade. A pending job requiring an unavailable version fails explicitly with `STRATEGY_VERSION_UNAVAILABLE`. New runs record input hashes, cost scenario, rule versions and diagnostic event counts. Retries verify and reuse the saved inputs.
 
-Annual simple returns use initial capital as the denominator. Partial calendar years are marked. Reports show drawdown from execution-bar closing marks and from 4H closing marks. Sharpe and Sortino use daily closing equity, zero risk-free rate and 365 periods per year. Profit factor aggregates realized dollar wins and losses after modeled costs. Reports include breakdowns by setup and a later historical cohort based on entries from 2024 onward. Synthetic demo inputs carry a separate source marker.
+Perpetual annual simple returns use initial capital as the denominator. Spot period returns use the equity at the start of each period. Partial calendar years are marked. Reports show drawdown from execution-bar closing marks. Perpetual replays also report 4H closing drawdown. Their Sharpe and Sortino ratios use daily closing equity, zero risk-free rate and 365 periods per year. Profit factor aggregates realized dollar wins and losses after modeled costs. Reports include breakdowns by setup and a later historical cohort based on entries from 2024 onward. Synthetic demo inputs carry a separate source marker.
 
 ## Readiness checks
 
-The full-history audit reports profit factor, executed trade count and the actual data cutoff for each released strategy. It verifies the historical prefix before using saved perpetual updates and records the spot intervals available for execution.
+The full-history audit reports closed-trade statistics for perpetual strategies and account-level results for spot accumulation, with the actual data cutoff for every strategy. It verifies the historical prefix before using saved perpetual updates and records the spot intervals available for execution.
 
 The replay runner and shadow inspection share one policy timeline. The research dashboard, observation API and `observe` CLI read the refreshed spot or perpetual 4H and daily CSVs. Both timeframes must reach the latest closed candle at the requested timestamp. The output includes visible bar counts, data blockers and policy events. An exit or protection event describes the policy's structure episode. The legacy recommendation dashboard uses its own recommendation engine.
 

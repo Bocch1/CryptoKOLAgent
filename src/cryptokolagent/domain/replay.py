@@ -25,12 +25,18 @@ class Setup:
     single_use: bool = False
     sentiment: FearGreedReading | None = None
     evidence: Evidence = ()
+    cash_fraction: float | None = None
 
     def __post_init__(self) -> None:
         if self.side not in {-1, 1} or not self.key or not self.reason:
             raise ValueError("Invalid replay setup identity")
         if self.single_use and not self.event_id:
             raise ValueError("A single-use setup requires an event ID")
+        if self.cash_fraction is not None and (
+            not 0 < self.cash_fraction <= 1 or self.side != 1 or self.limit is not None
+            or self.target is not None or not self.single_use
+        ):
+            raise ValueError("Cash accumulation requires a single-use long market entry")
         if self.known_at.tzinfo is None or self.anchor_at.tzinfo is None or self.anchor_at > self.known_at:
             raise ValueError("Invalid replay setup timestamps")
         if self.sentiment is not None and self.sentiment.available_at > self.known_at:

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from cryptokolagent.domain.market_data import Candle
 from cryptokolagent.domain.replay import Decision
 from cryptokolagent.execution.paper_replay import COST_SCENARIOS, SPOT_COST_SCENARIOS, PaperAccount
+from cryptokolagent.execution.spot_accumulation import SpotAccumulationAccount
 from cryptokolagent.market_data.fear_greed import FearGreedSeries
 from cryptokolagent.market_data.replay_source import CandleSeries
 from cryptokolagent.market_data.spot_replay_source import SPOT_INTRAHOUR_TIMEFRAME
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 REPLAY_VERSION = "btc-4h-replay-v3"
 SPOT_REPLAY_VERSION = "btc-spot-1h-replay-v2"
 SPOT_INTRAHOUR_AUDIT_VERSION = "btc-spot-intrahour-audit-v1"
+SPOT_ACCUMULATION_VERSION = "btc-spot-accumulation-v1"
 PERPETUAL_HOURLY_AUDIT_VERSION = "btc-perpetual-1h-audit-v1"
 TEST_FROM = datetime(2024, 1, 1, tzinfo=timezone.utc)
 TRADE_FROM = datetime(2021, 1, 1, tzinfo=timezone.utc)
@@ -57,14 +59,17 @@ def _risk_adjusted(daily_equity: dict[date, float]) -> dict:
 
 
 def _annual_metrics(
-    yearly_marks: dict[int, tuple[datetime, float]], trades: list[dict], trade_from: datetime,
+    yearly_marks: dict[int, tuple[datetime, float]], ledger: list[dict], trade_from: datetime,
+    *, accumulation: bool = False,
 ) -> list[dict]:
     by_year = defaultdict(list)
-    for trade in trades:
-        by_year[int(trade["exited_at"][:4])].append(trade)
+    ledger_date = "entered_at" if accumulation else "exited_at"
+    for entry in ledger:
+        by_year[int(entry[ledger_date][:4])].append(entry)
     years = []
     start_equity = INITIAL_EQUITY
     for year, (timestamp, ending_equity) in yearly_marks.items():
+        entries = by_year[year]
         year_start = datetime(year, 1, 1, tzinfo=timezone.utc)
         full_year = (
             trade_from <= year_start
@@ -73,8 +78,14 @@ def _annual_metrics(
         years.append({
             "year": year,
             "partial": not full_year,
-            "simple_return_pct_initial_capital": 100 * (ending_equity - start_equity) / INITIAL_EQUITY,
-            **trade_metrics(by_year[year]),
+            **({
+                "return_pct": 100 * (ending_equity / start_equity - 1),
+                "purchases": len(entries),
+                "cash_invested": fsum(row["cash_spent"] for row in entries),
+            } if accumulation else {
+                "simple_return_pct_initial_capital": 100 * (ending_equity - start_equity) / INITIAL_EQUITY,
+                **trade_metrics(entries),
+            }),
         })
         start_equity = ending_equity
     return years
@@ -108,6 +119,7 @@ def run_policy_replay(
     if strategy.needs_fear_greed != (fear_greed is not None):
         raise ValueError("The replay inputs do not match the strategy sentiment requirement")
     spot = strategy.market_type == "SPOT"
+    accumulation = strategy.accumulate_spot
     if spot and execution is None:
         raise ValueError("Spot analysis requires a separate hourly execution series")
     if execution is not None and execution.timeframe != "1h" and (
@@ -116,7 +128,11 @@ def run_policy_replay(
         raise ValueError("Separate execution requires hourly data or reconciled spot quarters")
     perpetual_hourly = execution is not None and not spot
     version = REPLAY_VERSION
-    if spot:
+    if accumulation:
+        if scenario != "base":
+            raise ValueError("Spot accumulation supports only the gross base scenario")
+        version = SPOT_ACCUMULATION_VERSION
+    elif spot:
         version = SPOT_INTRAHOUR_AUDIT_VERSION if execution.timeframe == SPOT_INTRAHOUR_TIMEFRAME else SPOT_REPLAY_VERSION
     elif perpetual_hourly:
         version = PERPETUAL_HOURLY_AUDIT_VERSION
@@ -126,8 +142,8 @@ def run_policy_replay(
         strategy.factory(), d1.candles, sentiment_at=fear_greed.at if fear_greed is not None else None,
         reset_daily_swings_on_gap=spot,
     )
-    costs = (SPOT_COST_SCENARIOS if spot else COST_SCENARIOS)[scenario]
-    account = PaperAccount(costs, strategy.limits, INITIAL_EQUITY)
+    account = (SpotAccumulationAccount(INITIAL_EQUITY) if accumulation else
+               PaperAccount((SPOT_COST_SCENARIOS if spot else COST_SCENARIOS)[scenario], strategy.limits, INITIAL_EQUITY))
     pending = Decision()
     active_bars = trading_bars = execution_bars = 0
     peak = peak_h4 = INITIAL_EQUITY
@@ -161,20 +177,15 @@ def run_policy_replay(
             continue
         trading = signal.open_time_utc >= trade_from
         trading_bars += trading
-        pending = timeline.close(signal)
+        decision = timeline.close(signal)
+        pending = decision if trading or not accumulation else Decision()
         if trading and timeline.context.sentiment is not None:
             sentiment_bars += 1
         if trading:
-            active_bars += pending.regime_active
-            events.update(pending.events)
+            active_bars += decision.regime_active
+            events.update(decision.events)
 
-    years = _annual_metrics(yearly_marks, account.completed, trade_from)
-    full_years = [year["simple_return_pct_initial_capital"] for year in years if not year["partial"]]
-    split = TEST_FROM.isoformat()
-    by_setup = defaultdict(list)
-    for trade in account.completed:
-        by_setup[trade["setup_reason"]].append(trade)
-    return {
+    report = {
         "schema": "cka.research.replay.v1",
         "replay_version": version,
         "strategy_id": strategy.id,
@@ -189,12 +200,45 @@ def run_policy_replay(
         **({"sentiment_data": {**fear_greed.provenance(), "covered_trading_bars": sentiment_bars}}
            if fear_greed is not None else {}),
         "scenario": scenario,
-        "costs": asdict(costs),
         "initial_equity": INITIAL_EQUITY,
+        "trade_from": trade_from.isoformat(),
+    }
+    if isinstance(account, SpotAccumulationAccount):
+        final_bar = (execution or h4).candles[-1]
+        ending_equity = account.marked_equity(final_bar.close, final_bar.close_time_utc)
+        return {
+            **report,
+            "account_model": "SPOT_ACCUMULATION",
+            "through": final_bar.close_time_utc.isoformat(),
+            "metrics": {
+                "purchases": len(account.purchases),
+                "cash_invested": INITIAL_EQUITY - account.cash,
+                "cash_remaining": account.cash,
+                "btc_held": account.quantity,
+                "average_entry": (INITIAL_EQUITY - account.cash) / account.quantity if account.quantity else None,
+                "ending_marked_equity": ending_equity,
+                "gross_return_pct": 100 * (ending_equity / INITIAL_EQUITY - 1),
+                "buy_and_hold_return_pct": (100 * (final_bar.close / account.benchmark_entry - 1)
+                                            if account.benchmark_entry is not None else None),
+                "max_execution_close_drawdown_pct": 100 * drawdown,
+                "execution_bars": execution_bars,
+            },
+            "diagnostics": {"strategy_events": dict(events)},
+            "annual": _annual_metrics(yearly_marks, account.purchases, trade_from, accumulation=True),
+            "purchases": account.purchases,
+        }
+    years = _annual_metrics(yearly_marks, account.completed, trade_from)
+    full_years = [year["simple_return_pct_initial_capital"] for year in years if not year["partial"]]
+    split = TEST_FROM.isoformat()
+    by_setup = defaultdict(list)
+    for trade in account.completed:
+        by_setup[trade["setup_reason"]].append(trade)
+    return {
+        **report,
+        "costs": asdict(account.costs),
         "max_planned_risk_fraction": strategy.limits.risk_fraction,
         "max_gross_entry_notional_to_equity": strategy.limits.max_entry_leverage,
         "max_positions": strategy.limits.max_positions,
-        "trade_from": trade_from.isoformat(),
         "split_at": split,
         "metrics": {
             **trade_metrics(account.completed),

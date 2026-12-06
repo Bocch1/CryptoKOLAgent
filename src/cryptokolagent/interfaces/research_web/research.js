@@ -344,10 +344,13 @@ function actionStep(step) {
   const closing = ["SELL", "CLOSE"].includes(step.action);
   if (step.order_type === "LIMIT") levels.append(pair(l("入场", "Entry"), funds(step.entry) + l(" · 限价", " · Limit")));
   if (step.order_type === "NEXT_OPEN") levels.append(pair(closing ? l("退出", "Exit") : l("入场", "Entry"), l("信号后下一根 K 线开盘", "Next candle open after the signal")));
+  if (step.management === "ACCUMULATE") {
+    levels.append(pair(l("本次加仓", "Buy size"), metric(step.cash_fraction * 100) + l("% 的剩余现金", "% of remaining cash")));
+  }
   if (Number.isFinite(step.stop)) levels.append(pair(step.action === "UPDATE_STOP" ? l("新止损", "New stop") : l("止损", "Stop"), funds(step.stop)));
   if (step.targets?.length) {
     step.targets.forEach((target, index) => levels.append(pair(step.targets.length > 1 ? l("目标 ", "Target ") + (index + 1) : l("目标", "Target"), funds(target))));
-  } else if (["LONG", "SHORT", "BUY"].includes(step.action)) {
+  } else if (["LONG", "SHORT", "BUY"].includes(step.action) && step.management !== "ACCUMULATE") {
     levels.append(pair(l("目标", "Target"), l("随结构跟踪", "Trail market structure")));
   }
   if (step.expires_at) levels.append(pair(l("未成交失效", "Cancel unfilled at"), dates(step.expires_at) + " UTC"));
@@ -385,6 +388,9 @@ function actionStep(step) {
       : l("价格下行触及 " + stop + " 时触发保护止损，原做多依据失效。", "A fall to " + stop + " triggers the protective stop and invalidates the long setup.")));
   }
   if (step.management === "TRAIL") rationale.append(node("p", l("根据后续确认的结构移动止损。", "Trail the stop as new swings are confirmed.")));
+  if (step.management === "ACCUMULATE") {
+    rationale.append(node("p", l("跌破 C 浪低点时取消本次买入，已持有的 BTC 继续持有。", "Cancel this buy if the opening price is at or below the wave-C low. Existing BTC stays invested.")));
+  }
   block.append(instructions, rationale);
   return block;
 }
@@ -592,6 +598,13 @@ function switchSymbol(next) {
 
 function statistics(report) {
   const metrics = report.metrics;
+  if (report.account_model === "SPOT_ACCUMULATION") return [
+    [l("买入次数", "Purchases"), metrics.purchases],
+    [l("累计收益", "Gross return"), metrics.gross_return_pct, "%"],
+    [l("同期买入持有", "Buy and hold"), metrics.buy_and_hold_return_pct, "%"],
+    [l("持有 BTC", "BTC held"), metrics.btc_held],
+    [l("最大回撤", "Max drawdown"), metrics.max_execution_close_drawdown_pct, "%"],
+  ];
   if (metrics) return [
     [l("已完成交易", "Completed trades"), metrics.completed_trades], [l("胜率", "Win rate"), metrics.win_rate_pct, "%"], [l("利润因子", "Profit factor"), metrics.profit_factor],
     [l("净收益 R", "Net R"), metrics.total_net_r], [l("最大回撤", "Max drawdown"), metrics.max_execution_close_drawdown_pct ?? metrics.max_4h_close_drawdown_pct, "%"],
@@ -613,22 +626,35 @@ async function readReplay(id) {
   get("report-title").textContent = (marketName[report.market_type] ?? "BTCUSDT") + l("回测", " backtest");
   get("report-metrics").replaceChildren(...statistics(report).map(([label, value, suffix = ""]) =>
     pair(label, Number.isFinite(value) ? metric(value) + suffix : "—")));
+  const accumulation = report.account_model === "SPOT_ACCUMULATION";
   const annual = report.annual ?? [];
   const trades = report.trades ?? [];
+  const purchases = report.purchases ?? [];
   get("report-annual").hidden = !annual.length;
-  get("report-trades").hidden = !trades.length;
+  get("report-trades").hidden = !(accumulation ? purchases.length : trades.length);
+  const yearHeaders = accumulation
+    ? [l("年份", "Year"), l("区间收益率", "Period return"), l("买入次数", "Purchases"), l("投入 USDT", "Cash invested (USDT)")]
+    : [l("年份", "Year"), l("简单收益率", "Simple return"), l("交易数", "Trades"), l("利润因子", "Profit factor"), l("净收益 R", "Net R")];
+  const tradeHeaders = accumulation
+    ? [l("买入时间 UTC", "Purchase (UTC)"), l("买入价格", "Price"), l("投入 USDT", "Cash spent (USDT)"), l("买入 BTC", "BTC acquired")]
+    : [l("已完成交易 UTC", "Completed trades (UTC)"), l("方向", "Side"), l("入场", "Entry"), l("止损", "Stop"), l("净收益 R", "Net R")];
+  get("report-annual").querySelector("thead tr").replaceChildren(...yearHeaders.map((label) => node("th", label)));
+  get("report-trades").querySelector("thead tr").replaceChildren(...tradeHeaders.map((label) => node("th", label)));
   get("report-years").replaceChildren(...annual.map((row) => tableRow([
-    row.year + (row.partial ? "*" : ""), metric(row.simple_return_pct_initial_capital) + "%",
-    metric(row.completed_trades), metric(row.profit_factor), metric(row.total_net_r),
+    row.year + (row.partial ? "*" : ""), metric(accumulation ? row.return_pct : row.simple_return_pct_initial_capital) + "%",
+    ...(accumulation ? [metric(row.purchases), funds(row.cash_invested)]
+      : [metric(row.completed_trades), metric(row.profit_factor), metric(row.total_net_r)]),
   ])));
-  get("report-trade-rows").replaceChildren(...trades.slice(-25).reverse().map((row) => tableRow([
-    dates(row.entered_at), actionName[row.side?.toUpperCase()] ?? row.side, funds(row.entry), funds(row.stop_anchor), metric(row.net_r),
-  ])));
+  get("report-trade-rows").replaceChildren(...(accumulation ? purchases : trades).slice(-25).reverse().map((row) =>
+    tableRow(accumulation ? [dates(row.entered_at), funds(row.entry), funds(row.cash_spent), row.quantity.toFixed(6)]
+      : [dates(row.entered_at), actionName[row.side?.toUpperCase()] ?? row.side, funds(row.entry), funds(row.stop_anchor), metric(row.net_r)])));
   const provenance = report.metrics
-    ? { dataset: report.dataset, data: report.data, costs: report.costs, split_at: report.split_at, sentiment_data: report.sentiment_data }
+    ? { dataset: report.dataset, data: report.data, from: report.trade_from,
+      through: report.through ?? report.data?.[0]?.last_close_utc, sentiment_data: report.sentiment_data }
     : { data_end: report.report?.data_end };
   activeReplay = { market: marketName[report.market_type], scenario: report.scenario, metrics: statistics(report), annual, provenance,
-    trades: trades.map(({ entered_at, side, entry, stop_anchor, net_r }) => ({ entered_at, side, entry, stop_anchor, net_r })) };
+    ...(accumulation ? { account_model: report.account_model, purchases }
+      : { trades: trades.map(({ entered_at, side, entry, stop_anchor, net_r }) => ({ entered_at, side, entry, stop_anchor, net_r })) }) };
   get("report-details").textContent = JSON.stringify(provenance, null, 2);
   get("replay-report").hidden = false;
 }

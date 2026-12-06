@@ -1,4 +1,4 @@
-"""Measure full-history profit factor for the four released strategies."""
+"""Measure closed-trade and spot accumulation results across the available history."""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from cryptokolagent.application.research_replay import (
     FULL_HISTORY_FROM, load_policy_inputs, replay_policy_inputs,
 )
-from cryptokolagent.application.research_service import FROZEN_STRATEGY, execute_replay
+from cryptokolagent.application.research_service import FROZEN_STRATEGY, execute_replay, supports_replay
 from cryptokolagent.execution.paper_replay import COST_SCENARIOS
 from cryptokolagent.market_data.replay_source import dataset_identity, load_replay_series
 from cryptokolagent.market_data.spot_replay_source import (
@@ -71,9 +71,15 @@ def evaluate(data_dir: Path, scratch_dir: Path, updated_cache_dir: Path | None =
             refined, reconciliation = load_spot_intrahour_audit(data_dir, inputs.execution)
             inputs = replace(inputs, execution=refined)
 
-        reports = {case: replay_policy_inputs(strategy, inputs, case) for case in COST_SCENARIOS}
+        reports = {case: replay_policy_inputs(strategy, inputs, case) for case in COST_SCENARIOS
+                   if supports_replay(strategy.id, case)}
         base = reports["base"]
         clock = inputs.execution or inputs.signals
+        metric_keys = (
+            ("purchases", "btc_held", "gross_return_pct", "buy_and_hold_return_pct",
+             "max_execution_close_drawdown_pct") if strategy.accumulate_spot else
+            ("profit_factor", "completed_trades", "total_net_r", "max_execution_close_drawdown_pct")
+        )
         results[strategy.id] = {
             "version": strategy.version, "market_type": strategy.market_type,
             "execution_timeframe": clock.timeframe, "trade_from_utc": base["trade_from"],
@@ -81,9 +87,7 @@ def evaluate(data_dir: Path, scratch_dir: Path, updated_cache_dir: Path | None =
             "data": base["data"],
             **({"sentiment_data": base["sentiment_data"]} if "sentiment_data" in base else {}),
             "scenarios": {
-                case: {key: report["metrics"][key] for key in (
-                    "profit_factor", "completed_trades", "total_net_r", "max_execution_close_drawdown_pct",
-                )}
+                case: {key: report["metrics"][key] for key in metric_keys}
                 for case, report in reports.items()
             },
         }

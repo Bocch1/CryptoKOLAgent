@@ -45,7 +45,7 @@ def load_policy_inputs(strategy: ReplayStrategy, data_dir: Path) -> PolicyInputs
 
 def run_replay(strategy_id: str, data_dir: Path, scenario: str = "base") -> dict:
     strategy = STRATEGIES.get(strategy_id)
-    if strategy is None or scenario not in COST_SCENARIOS:
+    if strategy is None or scenario not in COST_SCENARIOS or (strategy.accumulate_spot and scenario != "base"):
         raise ValueError("Unsupported strategy and cost scenario")
     return replay_policy_inputs(strategy, load_policy_inputs(strategy, data_dir), scenario)
 
