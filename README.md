@@ -4,7 +4,7 @@
 
 Follow BTCUSDT, ETHUSDT, and SOLUSDT across spot and perpetual markets. Inspect trade plans with the evidence available at each candle close, then replay the four frozen BTCUSDT strategies and export the execution ledgers.
 
-[Windows setup](#install-and-run-on-windows) · [Demo data](#try-the-installed-project-with-demo-data) · [Docker setup](#deploy-on-one-private-host) · [Verification](#verification) · [Architecture](docs/architecture/RESEARCH_PLATFORM.md)
+[Windows setup](#install-and-run-on-windows) · [Demo data](#try-the-installed-project-with-demo-data) · [Docker setup](#deploy-on-one-private-host) · [Backtest results](#historical-backtest-results) · [Verification](#verification) · [Architecture](docs/architecture/RESEARCH_PLATFORM.md)
 
 > **Research and education only.** Trade plans are informational. Market data can be delayed or incomplete, and backtests use simulated fills, fees, and funding. Real execution and results can differ.
 
@@ -25,6 +25,21 @@ Follow BTCUSDT, ETHUSDT, and SOLUSDT across spot and perpetual markets. Inspect 
 | Dow Wave | Spot | Daily uptrend, 4H ABC correction during fear, then B-leg reclaim | Frozen long-only paper strategy |
 
 See the [research architecture and strategy contracts](docs/architecture/RESEARCH_PLATFORM.md).
+
+## Historical backtest results
+
+The frozen BTCUSDT strategies were replayed on the full saved history from **2020-01-01 UTC** through the latest closed candles in the publication snapshot. The dates in the table include the full UTC day. Structural Reversal uses 2020 to warm up and first allows trades on 2021-01-01. Each strategy was replayed in a separate simulated account.
+
+| Strategy | Market | Data through (UTC) | Closed trades | Win rate | Net R | Max drawdown | Base PF | Stress PF |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Structural Reversal v35 | Perpetual | 2026-12-04 | 26 | 73.08% | +23.11 R | 2.04% | 4.24 | — |
+| Quantitative Event-Driven | Perpetual | 2026-12-04 | 171 | 34.50% | +96.59 R | 17.56% | 1.87 | 1.59 |
+| Multi-Scale Smart Money | Perpetual | 2026-12-04 | 34 | 52.94% | +2.21 R | 11.31% | 1.25 | 1.07 |
+| Dow Wave | Spot | 2026-12-05 | 11 | 81.82% | +3.59 R | 4.31% | 4.05 | 3.24 |
+
+- **Metrics.** Profit factor (PF) divides the sum of positive net P&L by the absolute sum of negative net P&L on closed trades. Net R sums each closed trade’s result in units of its initial risk. Drawdown is the largest peak-to-trough equity decline marked at execution-bar closes. Trade count, win rate, Net R and drawdown use the base cost model. Stress PF uses higher modeled costs. Dow Wave closed 9 trades under stress. Structural Reversal supports the frozen base cost model.
+- **Inputs.** The perpetual replay uses the continuous 1H, 4H and daily Binance snapshots. The spot replay joins the historical 1H and 15-minute candles to checksum-verified Binance Data Vision archives. It uses 15-minute execution when four quarters reconcile to the recorded hourly OHLC and falls back to a recorded hourly bar in 16 cases in the replay window. There are 32 missing spot hours in the historical source. Incomplete 4H and daily buckets are excluded from spot signals. The Alternative.me snapshot runs through 2026-12-06 UTC with the next-UTC-day availability rule.
+- **Interpretation.** Smart Money was below the 1.50 base PF review threshold. Dow Wave’s 11 closed trades give it a small historical sample. These figures describe historical simulated performance under each strategy’s cost model.
 
 ## Install and run on Windows
 
@@ -94,13 +109,13 @@ Quant, Smart Money and Dow Wave schedule decisions after closed 4H candles and u
 
 The reports count trade metrics by completed exits and calculate yearly simple return against initial capital. Each strategy runs with its own account. Quant, Smart Money and Dow Wave can trade from the first supported execution bar on or after 2020-01-01 UTC. Strategy A uses the dates configured by its embedded runtime.
 
-Run the profit-factor audit over the full window for each released strategy. Set `--updated-cache-dir` to the saved cache containing the extended perpetual 4H and daily files. The audit checks both files against the historical prefix.
+Run the profit-factor audit against local replay inputs. Set `--updated-cache-dir` to the saved cache containing extended perpetual 4H and daily files. The audit checks both files against the historical prefix.
 
 ```powershell
 python scripts/evaluate_strategy_acceptance.py --updated-cache-dir data/rawdata/saved-market --out var/reports/frozen-strategy-profit-factor.json
 ```
 
-The audit records each strategy's execution cutoff. For spot, it uses reconciled 15-minute candles where available and the recorded 1H candle for other hours. Strategy A uses the downloaded, hash-verified 1H baseline. Recent spot 4H and daily files can supply live observations.
+The audit records each strategy's execution cutoff. For spot, it uses reconciled 15-minute candles where available and the recorded 1H candle for other hours. The audit command uses the pinned Strategy A baseline for regression checks. The published full-history result runs the same frozen Strategy A runtime against the extended 1H and 1D futures series after validating their candle-for-candle match to the pinned baseline. Dow Wave's published cutoff requires the extended 1H and 15-minute spot inputs.
 
 ## Verification
 
