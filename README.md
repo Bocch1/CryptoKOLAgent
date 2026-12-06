@@ -4,7 +4,7 @@
 
 Follow BTCUSDT, ETHUSDT, and SOLUSDT across spot and perpetual markets. Inspect trade plans with the evidence available at each candle close, then replay the four frozen BTCUSDT strategies and export the execution ledgers.
 
-[Windows setup](#install-and-run-on-windows) · [Demo data](#try-the-installed-project-with-demo-data) · [Docker setup](#deploy-on-one-private-host) · [Architecture](docs/architecture/RESEARCH_PLATFORM.md)
+[Windows setup](#install-and-run-on-windows) · [Demo data](#try-the-installed-project-with-demo-data) · [Docker setup](#deploy-on-one-private-host) · [Verification](#verification) · [Architecture](docs/architecture/RESEARCH_PLATFORM.md)
 
 > **Research and education only.** Trade plans are informational. Market data can be delayed or incomplete, and backtests use simulated fills, fees, and funding. Real execution and results can differ.
 
@@ -28,9 +28,11 @@ See the [research architecture and strategy contracts](docs/architecture/RESEARC
 
 ## Install and run on Windows
 
-From the project directory, use Python 3.14 and install the research runtime dependencies.
+Use Python 3.14 with the pinned research environment.
 
 ```powershell
+git clone https://github.com/Bocch1/CryptoKOLAgent.git
+cd CryptoKOLAgent
 python -m pip install -r deploy/research.requirements.txt
 python -m pip install --no-deps .
 ./scripts/build_launcher.ps1
@@ -76,7 +78,7 @@ Prepare the frozen Structural Reversal inputs once after installation.
 cka-research --data-dir data/rawdata prepare-frozen
 ```
 
-The command downloads 64 monthly BTCUSDT USD-M futures archives from Binance Data Vision through the machine's normal Internet connection. It verifies the upstream checksums and the archive hashes pinned in the project, then reconstructs the original 1H and 1D CSVs under `data/rawdata/strategy-a-v35`. It publishes them only if both match the frozen CSV hashes. A prepared baseline works offline. Use the same data directory for the API and worker, including when mounting it with Docker Compose.
+The command downloads the 64 monthly BTCUSDT USD-M futures archives from January 2020 through April 2025 from Binance Data Vision using the machine's network connection. It verifies the upstream checksums and the archive hashes pinned in the project, then reconstructs the original 1H and 1D CSVs under `data/rawdata/strategy-a-v35`. It publishes them only if both match the frozen CSV hashes. A prepared baseline works offline. Use the same data directory for the API and worker, including when mounting it with Docker Compose.
 
 ```powershell
 $env:PYTHONPATH = "$PWD\src;$PWD"
@@ -99,6 +101,19 @@ python scripts/evaluate_strategy_acceptance.py --updated-cache-dir data/rawdata/
 ```
 
 The audit records each strategy's execution cutoff. For spot, it uses reconciled 15-minute candles where available and the recorded 1H candle for other hours. Strategy A uses the downloaded, hash-verified 1H baseline. Recent spot 4H and daily files can supply live observations.
+
+## Verification
+
+From the repository root, install the runtime and test dependencies, then run the regression suite.
+
+```powershell
+python -m pip install -r deploy/research.requirements.txt
+python -m pip install pytest httpx
+$env:PYTHONPATH = "$PWD\src;$PWD"
+python -m pytest -q -rs
+```
+
+The clean release checkout passed 318 tests. Four fixture-based tests were skipped because they require optional historical inputs. Separately, all seven strategy and cost-scenario combinations passed with local historical inputs. The replay reports had the same SHA-256 digests before and after moving the frozen baseline out of the repository.
 
 ## API and worker
 
@@ -188,6 +203,8 @@ docker compose exec worker python -m cryptokolagent.interfaces.cli.research obse
 Override the host port with `CKA_RESEARCH_PORT` and the historical market-data directory with `CKA_DATA_DIR`. Keep the same Compose project name when replacing the services. Use SQLite's backup API for an online database backup and retain the referenced `replay-inputs` directory. For placement on a remote private server, use an SSH tunnel or an authenticated HTTPS proxy and review source and market-data redistribution rights.
 
 ## Third-party code and market data
+
+The project is published for research and review. Licensing is scoped to the applicable component. The repository currently has no project-wide software license.
 
 - **LuxAlgo.** The market-structure ports adapt © LuxAlgo's [Order Blocks & Breaker Blocks](https://www.tradingview.com/script/piIbWMpY-Order-Blocks-Breaker-Blocks-LuxAlgo/) and [Pure Price Action Order & Breaker Blocks](https://www.tradingview.com/script/5PB593yX-Pure-Price-Action-Order-Breaker-Blocks-LuxAlgo/) Pine indicators into Python. The ports omit display-only behavior and add event handling for closed-candle research. The LuxAlgo-derived portions, including the copies in the frozen Strategy A runtime and the reference ports under `tests/references`, are subject to [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). See the [frozen runtime notes](src/cryptokolagent/strategies/swing/daily_structure_flip/runtime/README.md).
 - **Binance.** The workspace uses public Binance candles. The frozen Strategy A data setup downloads and verifies the historical BTCUSDT perpetual baseline. Official historical archives are available through [Binance Data Vision](https://data.binance.vision/) and its [download documentation](https://github.com/binance/binance-public-data). Exchange data remains subject to the applicable provider terms.
