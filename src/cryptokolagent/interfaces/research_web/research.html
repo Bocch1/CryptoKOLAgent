@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="{{language}}" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>[[交易工作台|Trading desk]] · CryptoKOLAgent</title>
+  <link rel="stylesheet" href="/research/style.css">
+  <script defer src="/research/app.js"></script>
+</head>
+<body>
+  <a href="#main" class="skip-link">[[跳到主要内容|Skip to main content]]</a>
+  <div class="shell">
+    <aside class="rail" aria-label="[[工作台导航|Workspace navigation]]">
+      <a href="#live" class="brand"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><strong>CryptoKOL<span>Agent</span></strong></a>
+      <nav class="rail-nav">
+        <a href="#live" id="workbench-link" aria-current="page"><span class="nav-icon" aria-hidden="true">▤</span>[[交易工作台|Trading desk]]</a>
+        <a href="#replay" id="replay-link"><span class="nav-icon" aria-hidden="true">◷</span>[[历史回测|Backtests]]</a>
+      </nav>
+      <div class="rail-foot">
+        <span class="theme-title">[[外观|Appearance]]</span>
+        <div class="theme-group" role="group" aria-label="[[配色主题|Color theme]]">
+          <button type="button" data-theme-choice="dark" aria-pressed="true">[[纯黑|Black]]</button>
+          <button type="button" data-theme-choice="light" aria-pressed="false">[[纯白|White]]</button>
+        </div>
+      </div>
+    </aside>
+
+    <main id="main" tabindex="-1">
+      <header class="topline">
+        <div class="market-command">
+          <div id="symbol-select" class="asset-tabs" data-active="BTCUSDT" role="group" aria-label="[[交易对|Trading pair]]">{{symbols}}</div>
+          <span id="demo-label" class="demo-label" hidden>[[界面预览 · 示例数据|Preview · sample data]]</span>
+        </div>
+        <form id="observation-form" class="top-actions">
+          <label class="auto-control"><input type="checkbox" id="auto-refresh">[[自动更新|Auto refresh]]</label>
+          <button type="submit" id="refresh" class="button primary"><span class="refresh-icon" aria-hidden="true">↻</span><span class="spinner" id="refresh-spinner" aria-hidden="true" hidden></span> [[更新行情|Refresh market]]</button>
+        </form>
+      </header>
+
+      <div id="workspace" class="content">
+        <section aria-labelledby="workspace-title">
+          <div class="desk-heading">
+            <div>
+              <p class="desk-caption"><span id="asset-mark" class="symbol-dot" aria-hidden="true">₿</span><span id="asset-name">[[比特币|Bitcoin]]</span><span aria-hidden="true">/</span><span id="display-pair">BTC / USDT</span></p>
+              <h1 id="workspace-title">[[交易工作台|Trading desk]]</h1>
+            </div>
+            <a class="desk-jump" href="#recommendations">[[查看交易建议|View trade plans]] <span aria-hidden="true">↓</span></a>
+          </div>
+          <div class="market-grid">
+            <section class="chart-panel panel" id="chart-panel" aria-label="[[行情图|Market chart]]" aria-busy="true">
+              <div class="chart-header">
+                <div>
+                  <p class="overline" id="quote-label">[[BTCUSDT · 永续合约|BTCUSDT · Perpetual]]</p>
+                  <div class="quote"><strong id="quote">—</strong><span id="quote-change"></span></div>
+                </div>
+                <div class="chart-controls">
+                  <div class="segments" id="market-tabs" role="group" aria-label="[[图表市场|Chart market]]">
+                    <button type="button" data-market="PERPETUAL" aria-pressed="true">[[合约|Futures]]</button>
+                    <button type="button" data-market="SPOT" aria-pressed="false">[[现货|Spot]]</button>
+                  </div>
+                  <div class="segments" id="frame-tabs" role="group" aria-label="[[K 线周期|Candle interval]]">
+                    <button type="button" data-frame="4h" aria-pressed="true">4H</button>
+                    <button type="button" data-frame="1d" aria-pressed="false">1D</button>
+                  </div>
+                </div>
+              </div>
+              <div class="chart-toolbar">
+                <p id="chart-readout">[[正在读取行情|Loading market data]]</p>
+                <div class="chart-zoom" role="group" aria-label="[[缩放图表|Chart zoom]]">
+                  <button type="button" id="zoom-out" title="[[缩小|Zoom out]]" aria-label="[[缩小|Zoom out]]">−</button>
+                  <button type="button" id="zoom-in" title="[[放大|Zoom in]]" aria-label="[[放大|Zoom in]]">+</button>
+                  <button type="button" id="zoom-reset" title="[[重置缩放|Reset zoom]]" aria-label="[[重置缩放|Reset zoom]]">↺</button>
+                </div>
+              </div>
+              <div class="chart-stage"><canvas tabindex="0" id="chart" aria-label="[[K 线图，使用左右方向键查看 K 线|Candlesticks. Use left and right arrows to inspect.]]"></canvas><p id="chart-empty" hidden>[[暂无可用 K 线|No candles available]]</p><div class="chart-loading" id="chart-loading" role="status"><span class="spinner" aria-hidden="true"></span> [[正在读取本地行情|Reading local market data]]</div></div>
+              <div id="chart-timeline" class="chart-timeline" hidden>
+                <output id="timeline-date" for="timeline"></output>
+                <input id="timeline" type="range" aria-label="[[拖动回看历史 K 线|Browse historical candles]]" min="1" max="120" value="120">
+                <button type="button" id="timeline-latest" class="text-button" disabled>[[最新|Latest]] →</button>
+              </div>
+              <div id="chart-levels" class="chart-levels" hidden><span id="chart-level-label"></span><button type="button" id="clear-chart-levels" class="text-button">[[清除|Clear]]</button></div>
+              <footer class="chart-footer"><span id="chart-source"></span><span>UTC · USDT</span></footer>
+            </section>
+            <aside class="market-context panel" aria-label="[[市场概况|Market overview]]">
+              <div class="context-heading"><h2>[[行情概览|Market overview]]</h2><span id="feed-state" data-tone="neutral">[[读取中|Loading]]</span></div>
+              <dl class="market-quotes">
+                <div><dt id="ticker-futures-label">[[BTCUSDT 永续|BTCUSDT perpetual]]</dt><dd id="ticker-futures">—</dd></div>
+                <div><dt id="ticker-spot-label">[[BTCUSDT 现货|BTCUSDT spot]]</dt><dd id="ticker-spot">—</dd></div>
+              </dl>
+              <div class="sentiment">
+                <h3>[[BTC 恐慌与贪婪指数|BTC Fear &amp; Greed Index]]</h3>
+                <p class="sentiment-reading"><strong id="sentiment-value">—</strong><span id="sentiment-label"></span></p>
+                <div id="sentiment-scale" hidden><meter id="sentiment-meter" min="0" max="100" value="0" aria-label="[[恐慌与贪婪指数，满分 100|Fear and Greed Index, out of 100]]"></meter><p><span>[[0 · 恐慌|0 · Fear]]</span><span>[[贪婪 · 100|Greed · 100]]</span></p></div>
+                <p class="minor" id="sentiment-date"></p>
+              </div>
+              <details class="freshness">
+                <summary>[[数据时间与来源|Data timestamps and sources]]</summary>
+                <dl id="freshness-list"></dl>
+                <a href="https://alternative.me/crypto/fear-and-greed-index/" class="inline-link" target="_blank" rel="noopener noreferrer">[[情绪指数来源|Sentiment index source]] ↗</a>
+              </details>
+              <p id="sync-note" class="sync-note" role="status" hidden></p>
+            </aside>
+          </div>
+        </section>
+
+        <section id="recommendations" class="decision-board" aria-labelledby="decision-title">
+          <div class="board-heading">
+            <div><h2 id="decision-title">[[交易建议|Trade plans]]</h2><p id="scan-status" role="status" aria-live="polite">[[正在评估行情|Evaluating market data]]</p></div>
+            <p id="scan-time" class="scan-time"></p>
+          </div>
+          <p id="scan-message" class="notice" role="status" hidden></p>
+          <p id="symbol-scope" class="notice" hidden>[[研究观察：随交易对切换重算信号，情绪策略仍参考 BTC 恐慌与贪婪指数。|Research only: signals are rescanned for this pair. Sentiment strategies still use the BTC Fear &amp; Greed Index.]]</p>
+          <div id="empty-state" class="empty-state" hidden><strong id="empty-title"></strong><p id="empty-detail"></p></div>
+          <div id="recommendation-results"></div>
+        </section>
+      </div>
+
+      <section id="replay" class="content" aria-labelledby="replay-title" hidden>
+        <header class="desk-heading"><div><h1 id="replay-title">[[历史回测|Backtests]]</h1><p>BTCUSDT · [[同一成本场景批量运行四个算法|Run all four algorithms with the same cost scenario]]</p></div></header>
+        <div class="replay-command panel">
+          <div class="segments" id="cost-options" role="group" aria-label="[[成本场景|Cost scenario]]">
+            <button type="button" data-cost="base" aria-pressed="true">[[基础成本|Base costs]]</button>
+            <button type="button" data-cost="stress" aria-pressed="false">[[压力成本|Stress costs]]</button>
+          </div>
+          <button type="button" id="replay-run" class="button primary" disabled>[[运行回测|Run backtests]]</button>
+          <div class="replay-progress"><span class="spinner" id="replay-spinner" aria-hidden="true" hidden></span><p id="replay-status" role="status"></p></div>
+        </div>
+        <div class="replay-list" id="replay-list"></div>
+        <section id="replay-report" class="panel replay-report" hidden>
+          <div class="report-heading"><h2 id="report-title"></h2><button type="button" id="report-download" class="button">[[下载摘要|Download summary]]</button></div><dl class="report-metrics" id="report-metrics"></dl>
+          <div id="report-annual" class="table-scroll" hidden>
+            <table><thead><tr><th>[[年份|Year]]</th><th>[[简单收益率|Simple return]]</th><th>[[交易数|Trades]]</th><th>[[利润因子|Profit factor]]</th><th>[[净收益 R|Net R]]</th></tr></thead><tbody id="report-years"></tbody></table>
+          </div>
+          <div id="report-trades" class="table-scroll" hidden>
+            <table><thead><tr><th>[[已完成交易 UTC|Completed trades (UTC)]]</th><th>[[方向|Side]]</th><th>[[入场|Entry]]</th><th>[[止损|Stop]]</th><th>[[净收益 R|Net R]]</th></tr></thead><tbody id="report-trade-rows"></tbody></table>
+          </div>
+          <details class="report-details"><summary>[[数据来源与成本|Data sources and costs]]</summary><pre id="report-details"></pre></details>
+        </section>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

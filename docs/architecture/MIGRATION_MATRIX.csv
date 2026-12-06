@@ -1,0 +1,37 @@
+existing_path,target_owner,migration_condition,risk_level
+main.py,interfaces/cli/ + application/,CLI entrypoint; keep compatibility wrapper,high
+agent/brain.py,application/agent_orchestrator.py + agent/explanation.py,Inspect actual behavior before splitting LLM coordination and explanation,high
+agent/prompts.py,agent/prompts/,Keep prompt compatibility and provider configuration,medium
+agent/schemas.py,domain/ + compatibility/,Split overloaded spot/style contracts only behind compatible translation,high
+config/settings.py,infrastructure/config.py,Retain .env key names until migration complete,high
+data/loader.py,market_data/normalization.py + market_data/service.py,Match historical candle and timezone semantics,high
+data/market_manager.py,market_data/service.py,Preserve incremental update behavior,high
+data/market_store.py,market_data/catalog.py,Preserve source manifest and file checksums,high
+data/providers/binance.py,market_data/providers/binance.py,Preserve instrument/venue distinction,medium
+data/providers/binance_vision.py,market_data/providers/binance_data_vision.py,Keep original provenance and cache references,medium
+engine/recommendation_engine.py,application/recommendation_service.py,Do not change recommendation authority during extraction,high
+engine/risk_manager.py,risk/portfolio_limits.py + risk/position_sizing.py,Keep contract notional and portfolio reservation semantics,high
+engine/portfolio/allocator.py,portfolio/ + risk/,Check state mutation and account balances,high
+engine/runtime/runner.py,application/ + infrastructure/,Preserve live entrypoints and scheduling behavior,high
+engine/runtime/state_store.py,infrastructure/state_store.py,Preserve schema and recovery format,high
+engine/evaluators/intraday.py,strategies/intraday/legacy_adapter.py,Protected: no Intraday behavior changes without tests,critical
+engine/screeners/intraday.py,strategies/intraday/legacy_adapter.py,Protected: do not remove old imports before parity,critical
+engine/screeners/spot.py,strategies/ + instrument-specific rules,Protected: SPOT is instrument not trading style,critical
+engine/evaluators/swing.py,strategies/swing/legacy_adapter.py,Separate legacy Swing path from frozen A,high
+engine/screeners/swing.py,strategies/swing/legacy_adapter.py,Preserve active legacy path during migration,high
+engine/planners/swing.py,strategies/swing/ + application/,Split specific plans from generic coordinator; trade parity required,high
+engine/indicators/,analysis/indicators/,Extract only after versioned feature snapshots match,high
+market_structure/,analysis/market_structure/,Preserve as-of pivot confirmation and zone lifecycle semantics,high
+engine/strategies/swing/,strategies/swing/,Identify imports and active implementations before moving,high
+strategies/frozen_a_v35/,strategies/swing/daily_structure_flip/,"If installed, wrap frozen A without changing strategy files",critical
+research_v43/ research_v44/ research_v46/ research_v47/,research/experiments/,"When present, segregate from production registry",low
+scripts/backtest_intraday.py,interfaces/cli/ and scripts/ compatibility,Keep current one-line Windows command supported,critical
+scripts/backtest_swing.py,backtesting/runner.py + scripts/ compatibility,Preserve paper backtest timing and result schema,critical
+web/api.py,interfaces/api/,Keep URLs and JSON contract stable; future UI isolated,high
+formatters/,interfaces/cli/,Maintain existing console report semantics until tested,medium
+tests/,"tests/{unit,contracts,integration,regression,causality}/",Do not delete or silently skip legacy tests,high
+cache/,var/reports/ and var/market_data/,User data: never delete automatically; external storage optional,critical
+data/rawdata/,var/market_data/,User data: migration only after provenance and hash verification,critical
+README_v23_*.txt,docs/archived/,Archive with rollback record; safe documentation classification,low
+agent/*.bak,var/backups/,Archive rather than delete until full migration approved,low
+scripts/apply_v23_*.py,research/archived/ or scripts/migrations/,Old patch scripts might be referenced; scan before removal,medium

@@ -1,0 +1,10 @@
+{
+  "strategy_id": "h4_level_rejection",
+  "status": "RESEARCH",
+  "execution_enabled": false,
+  "asset_classes": ["crypto"],
+  "instrument_types": ["perpetual_future"],
+  "trading_styles": ["swing"],
+  "signal_timeframe": "4h",
+  "confirmation_timeframes": ["1h", "15m"]
+}

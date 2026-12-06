@@ -1,0 +1,22 @@
+# KOL 交易风格画像
+intraday:
+  name: "日内猎手 (SMC / Scalper)"
+  primary_timeframe: "15m"
+  context_timeframe: "1h"
+  max_rr: 3.5
+  min_rr: 1.8
+  style: "寻找亚洲盘流动性攫取、高低点假突破 (Sweep) 与 FVG 回踩，果断挂单，严格失效止损。"
+
+swing:
+  name: "波段猎手 (Trend & OrderBlock)"
+  primary_timeframe: "4h"
+  context_timeframe: "1D"
+  max_rr: 5.0
+  min_rr: 2.2
+  style: "顺应日线结构趋势，在 4h 强支撑阻力互换位或订单块 (OB) 左侧挂单分批建仓。"
+
+spot:
+  name: "现货定投与大周期波段 (Macro Accumulator)"
+  primary_timeframe: "1D"
+  context_timeframe: "1W"
+  style: "关注恐慌超卖点、筹码密集区 (POC) 与历史关键周线支撑，分批挂单现货吸筹，不设硬杠杆止损。"

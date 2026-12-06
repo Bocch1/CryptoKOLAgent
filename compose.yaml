@@ -1,0 +1,53 @@
+name: cryptokolagent-research
+x-research-service: &research-service
+  image: cryptokolagent-research:local
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+    args:
+      CKA_PYTHON_BASE_IMAGE: ${CKA_PYTHON_BASE_IMAGE:-python:3.14-slim}
+  init: true
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  volumes:
+    - replay_state:/state
+    - type: bind
+      source: ${CKA_DATA_DIR:-./data/rawdata}
+      target: /market-data
+      read_only: true
+      bind:
+        create_host_path: false
+  restart: unless-stopped
+  stop_grace_period: 45s
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+services:
+  api:
+    <<: *research-service
+    environment:
+      CKA_LANGUAGE: ${CKA_LANGUAGE:-zh-CN}
+    ports:
+      - "127.0.0.1:${CKA_RESEARCH_PORT:-8769}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+  worker:
+    <<: *research-service
+    command: ["python", "-m", "cryptokolagent.interfaces.cli.research", "worker"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from cryptokolagent.application.research_service import research_paths; from cryptokolagent.infrastructure.research_jobs import ResearchJobs; raise SystemExit(0 if ResearchJobs(research_paths()[1]).worker_seen_recently() else 1)"]
+      interval: 20s
+      timeout: 8s
+      retries: 3
+      start_period: 15s
+volumes:
+  replay_state:

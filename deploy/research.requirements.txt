@@ -1,0 +1,23 @@
+# Python 3.14 dependencies verified against the Windows research runtime.
+annotated-doc==0.0.4
+annotated-types==0.7.0
+anyio==4.12.1
+click==8.4.2
+colorama==0.4.6; sys_platform == "win32"
+fastapi==0.146.0
+h11==0.16.0
+idna==3.18
+numpy==2.5.1
+opentelemetry-api==1.45.1
+pandas==3.0.5
+pydantic==2.13.4
+pydantic-core==2.46.4
+pydantic-settings==2.14.2
+python-dateutil==2.9.0.post0
+python-dotenv==1.2.1
+six==1.17.0
+starlette==1.9.0
+typing-extensions==4.16.0
+typing-inspection==0.4.2
+tzdata==2026.3; sys_platform == "win32"
+uvicorn==0.54.0

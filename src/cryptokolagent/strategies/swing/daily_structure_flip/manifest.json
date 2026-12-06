@@ -1,0 +1,18 @@
+{
+  "strategy_id": "daily_structure_flip",
+  "algorithm_version": "v35",
+  "status": "FROZEN_PAPER",
+  "execution_enabled": false,
+  "asset_classes": [
+    "crypto"
+  ],
+  "instrument_types": [
+    "perpetual_future"
+  ],
+  "trading_styles": [
+    "swing"
+  ],
+  "signal_timeframe": "1d",
+  "execution_timeframe": "1h",
+  "implementation": "runtime"
+}

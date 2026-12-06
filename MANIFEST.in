@@ -1,0 +1,18 @@
+include .dockerignore .env.example .gitignore compose.yaml main.py README.md
+include requirements.txt requirements-web.txt
+recursive-include agent *.py *.md
+recursive-include config *.py *.json *.yaml
+recursive-include configs *.json *.yaml
+recursive-include data *.py
+recursive-include deploy Dockerfile *.txt
+recursive-include docs *.md
+recursive-include engine *.py
+recursive-include examples *.py *.md *.json
+recursive-include formatters *.py
+recursive-include market_structure *.py
+recursive-include scripts *.py *.ps1 *.cs
+recursive-include tests *.py *.csv *.json
+recursive-include web *.py *.html *.css *.js *.json
+prune data/rawdata
+prune data/runtime
+global-exclude *.pyc *.pyo

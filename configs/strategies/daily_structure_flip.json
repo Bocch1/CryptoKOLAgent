@@ -1,0 +1,7 @@
+{
+  "strategy_id": "daily_structure_flip",
+  "status": "FROZEN_PAPER",
+  "execution_enabled": false,
+  "algorithm_version": "v35",
+  "runtime": "src/cryptokolagent/strategies/swing/daily_structure_flip/frozen_runtime"
+}

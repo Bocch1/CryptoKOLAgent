@@ -1,0 +1,9 @@
+pandas>=2.2.0
+numpy>=1.26.0
+pydantic>=2.6.0
+pydantic-settings>=2.2.0
+openai>=1.14.0
+rich>=13.7.0
+python-dotenv>=1.0.1
+pyarrow>=15.0.0
+

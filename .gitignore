@@ -1,0 +1,16 @@
+# Generated outputs and local secrets
+.env
+.env.*
+!.env.example
+__pycache__/
+.pytest_cache/
+*.py[cod]
+var/
+cache/
+data/rawdata/
+/src/cryptokolagent/strategies/swing/daily_structure_flip/runtime/research_data/
+_project_archives/
+*.egg-info/
+build/
+dist/
+/CryptoKOLAgent.exe

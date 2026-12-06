@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cryptokolagent"
+version = "0.1.0"
+description = "Extensible multi-asset trading research and recommendation agent"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+research = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34,<1",
+    "pandas>=2.2,<4",
+    "numpy>=1.26,<3",
+    "pydantic-settings>=2.2,<3",
+]
+
+[project.scripts]
+cka-research = "cryptokolagent.interfaces.cli.research:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["cryptokolagent*"]
+
+[tool.setuptools.package-data]
+"cryptokolagent.interfaces.research_web" = ["*.html", "*.css", "*.js"]
+"cryptokolagent.market_data" = ["frozen_strategy_inputs.json"]
+"cryptokolagent.strategies.swing.daily_structure_flip" = [
+    "runtime/*.md",
+    "runtime/requirements.txt",
+    "runtime/tests/fixtures/*.csv",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

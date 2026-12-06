@@ -1,0 +1,15 @@
+{
+  "extension_id": "sample.sr_method",
+  "api_version": "1.0",
+  "kind": "strategy",
+  "version": "0.1.0",
+  "entrypoint": "examples.extension_plugins.sample_sr_method:create_plugin",
+  "status": "RESEARCH",
+  "enabled": false,
+  "asset_classes": ["crypto"],
+  "instrument_types": ["perpetual_future"],
+  "trading_styles": ["swing"],
+  "required_timeframes": [],
+  "capabilities": ["sr_analysis"],
+  "description": "Disabled example method; no live order access"
+}
