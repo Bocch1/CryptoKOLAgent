@@ -37,9 +37,13 @@ class OpenAICompatibleShadowProvider:
         self.model_name = str(settings.LLM_MODEL)
 
     def review(self, packet: AnalysisPacket) -> dict:
-        from config.settings import check_api_key_validity
+        return self.complete_json(packet, system_prompt=SYSTEM_PROMPT, max_tokens=650)
+
+    def complete_json(self, packet: AnalysisPacket, *, system_prompt: str, max_tokens: int) -> dict:
         if self.client is None:
-            check_api_key_validity()
+            key = str(self.settings.LLM_API_KEY or "").strip()
+            if key in {"", "mock_key", "your_deepseek_api_key_here"}:
+                raise ValueError("LLM_KEY_MISSING")
             from openai import OpenAI
             self.client = OpenAI(api_key=self.settings.LLM_API_KEY,
                                  base_url=self.settings.LLM_BASE_URL, timeout=20.0, max_retries=0)
@@ -47,10 +51,10 @@ class OpenAICompatibleShadowProvider:
         raw = packet.model_dump(mode="json")
         response = self.client.chat.completions.create(
             model=self.model_name, temperature=0.0,
-            messages=[{"role":"system", "content":SYSTEM_PROMPT + "\n" + explanation_language_instruction()},
+            messages=[{"role":"system", "content":system_prompt + "\n" + explanation_language_instruction()},
                       {"role":"user", "content":json.dumps(raw, ensure_ascii=False, allow_nan=False)}],
             response_format={"type":"json_object"},
-            max_tokens=650,
+            max_tokens=max_tokens,
         )
         text = response.choices[0].message.content or ""
         return json.loads(text)

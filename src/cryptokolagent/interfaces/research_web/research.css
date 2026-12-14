@@ -229,3 +229,10 @@ th { color: var(--muted); font-size: 11px; }
   .chart-timeline { padding-inline: 8px; column-gap: 6px; }
   .chart-plan-action { margin-top: 0; }
 }
+
+/* Workspace AI: inherit the dashboard's light/dark theme. */
+.ai-workspace-review { padding: .8rem; border: 1px solid currentColor; border-radius: .5rem; margin-top: .75rem; min-width: 0; overflow-wrap: anywhere; }
+.ai-workspace-review h4 { margin: 0 0 .5rem; }
+.ai-workspace-review p { margin: .4rem 0; }
+.ai-workspace-review details { margin: .5rem 0; }
+.ai-workspace-review summary { cursor: pointer; }

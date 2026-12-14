@@ -235,3 +235,9 @@ The project is published for research and review. Licensing is scoped to the app
 - **Alternative.me.** The workspace credits [Alternative.me's Crypto Fear & Greed Index](https://alternative.me/crypto/fear-and-greed-index/#api) next to the sentiment display. The project reads the BTC index as a shared market sentiment indicator.
 
 The synthetic demo data is generated locally. Other historical replays use the inputs described under [Replay and inspect](#replay-and-inspect).
+
+## Optional workspace AI review
+
+With `CKA_AI_ANALYST_ENABLED=true` and the existing `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL` settings, the live workspace sends one bounded evidence packet per distinct set of active plans to the configured OpenAI-compatible provider. It reviews independent plans and their contextual indicators; it cannot change orders or backtest results. Chart-only requests and scans with no plans make no model call. Model output uses validated fact IDs; prose is an interpretation, not verified truth. Model failure leaves all original plans available. Evidence and plan data are transmitted to the configured provider only when enabled.
+
+For Docker, set these variables in the local `.env` (do not commit keys) and rebuild the API image. For the installed Windows package, install the research dependencies again. AI reviews use a bounded process-local cache; successful reviews expire after one hour, failures after one minute.

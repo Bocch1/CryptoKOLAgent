@@ -103,15 +103,22 @@ def public_actions(
 def workspace_recommendations(
     cache_dir: Path, data_dir: Path, scratch_dir: Path, now: datetime, refresh: dict[str, dict],
     *, grouped: bool = False, symbol: WorkspaceSymbol = "BTCUSDT",
+    audit_rows: list | None = None,
 ) -> tuple[list[dict], int]:
     results = []
     evaluated = 0
     for strategy_id in workspace_strategies(symbol):
         frozen = strategy_id == FROZEN_STRATEGY
         market = "PERPETUAL" if frozen else STRATEGIES[strategy_id].market_type
-        observation, source = inspect_available_market(strategy_id, cache_dir, data_dir, scratch_dir, now, symbol=symbol)
+        options = {"symbol": symbol}
+        if audit_rows is not None:
+            from cryptokolagent.application.workspace_ai import CHART_LIMIT
+            options["chart_limit"] = CHART_LIMIT
+        observation, source = inspect_available_market(strategy_id, cache_dir, data_dir, scratch_dir, now, **options)
         evaluated += observation.decision_at is not None and observation.decision is not None
         result = trade_plan(observation, market, source, refresh.get(market), signal_frame="1h" if frozen else "4h")
+        if audit_rows is not None:
+            audit_rows.append((observation, source, market, result))
         if result is not None:
             results.append(result)
     results.sort(key=lambda result: result["evaluated_at"], reverse=True)

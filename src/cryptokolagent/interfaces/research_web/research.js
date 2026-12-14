@@ -395,7 +395,35 @@ function actionStep(step) {
   return block;
 }
 
-function recommendation(result) {
+function workspaceAIReview(review, envelope, headingText) {
+  const block = node("div", undefined, "ai-workspace-review");
+  const labels = { CONSISTENT: l("证据一致", "Consistent evidence"), MIXED: l("证据混合", "Mixed evidence"), UNRESOLVED: l("证据不足", "Unresolved") };
+  block.append(node("h4", headingText + " · " + (labels[review.assessment] ?? labels.UNRESOLVED)));
+  block.append(node("p", review.narrative));
+  const byId = new Map((envelope.evidence ?? []).map((fact) => [fact.fact_id, fact]));
+  const details = node("details");
+  details.append(node("summary", l("查看引用证据", "Inspect cited evidence")));
+  const groups = [
+    [l("支持", "Supporting"), review.supporting_fact_ids],
+    [l("反对", "Contradicting"), review.contradicting_fact_ids],
+    [l("缺失或待核实", "Missing or unresolved"), review.missing_fact_ids],
+  ];
+  for (const [label, ids] of groups) {
+    if (!ids?.length) continue;
+    details.append(node("p", label));
+    for (const id of ids) {
+      const fact = byId.get(id);
+      if (!fact) continue;
+      const line = node("div");
+      line.append(node("small", id + " · " + fact.label), node("p", JSON.stringify(fact.value)));
+      details.append(line);
+    }
+  }
+  block.append(details, node("small", l("AI 解释，不修改策略计划。引用核验不保证自然语言判断正确。", "AI interpretation; trade plan unchanged. Citation validation does not guarantee narrative accuracy.")));
+  return block;
+}
+
+function recommendation(result, aiReview = null, aiEnvelope = null) {
   const article = node("article", undefined, "recommendation");
   const heading = node("div", undefined, "action-identity");
   const title = node("h3", marketName[result.market_type] + " · " + actionName[result.action]);
@@ -417,6 +445,7 @@ function recommendation(result) {
   const steps = node("div");
   steps.append(...result.steps.map(actionStep));
   article.append(heading, steps);
+  if (aiReview) article.append(workspaceAIReview(aiReview, aiEnvelope, l("AI 风险审查", "AI risk review")));
   return article;
 }
 
@@ -442,11 +471,19 @@ function showWorkspace(result, fallback = "") {
   get("empty-state").hidden = plans.length > 0;
   get("empty-title").textContent = result.evaluated ? l("本轮暂无交易建议", "No trade plans this round") : l("暂无可用于评估的数据", "No usable data to evaluate");
   get("empty-detail").textContent = result.evaluated ? l("当前收盘条件未触发可显示的交易计划。", "The latest closed-candle conditions did not trigger a trade plan.") : l("行情可用后，更新即可重新评估。", "Refresh when market data becomes available.");
-  const stamp = JSON.stringify(plans);
+  const ai = result.ai_review;
+  const validAI = ai?.status === "VALID" && ai.review;
+  const stamp = JSON.stringify([plans, ai ?? null]);
   if (plansStamp !== stamp) {
     clearChartLevels();
-    const cards = plans.map(recommendation);
-    get("recommendation-results").replaceChildren(...cards);
+    const cards = plans.map((plan, i) => recommendation(plan,
+      validAI ? ai.review.plans.find((item) => item.plan_id === "P" + (i + 1)) : null, ai));
+    const blocks = [...cards];
+    if (validAI && cards.length) blocks.push(workspaceAIReview(ai.review.summary, ai, l("AI 综合分析", "AI market review")));
+    else if (cards.length && ai && !["DISABLED", "NO_PLANS"].includes(ai.status)) {
+      blocks.push(node("p", l("AI 审查暂不可用；原始策略结果保持不变。", "AI review unavailable; original strategy plans are unchanged.")));
+    }
+    get("recommendation-results").replaceChildren(...blocks);
     cards.forEach((card, index) => reveal(card, Math.min(index, 4) * 35));
     plansStamp = stamp;
     draw();
@@ -511,7 +548,7 @@ async function loadLocal() {
   const local = localRequest;
   const scan = ++edition;
   const query = "?symbol=" + encodeURIComponent(symbol);
-  const options = { signal: AbortSignal.any([local.signal, AbortSignal.timeout(25000)]) };
+  const options = { signal: AbortSignal.any([local.signal, AbortSignal.timeout(60000)]) };
   reading = true;
   marketLoading();
   get("chart-empty").hidden = true;

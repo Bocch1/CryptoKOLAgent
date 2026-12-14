@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import FileResponse
 
 from cryptokolagent.agent.replay_evidence import build_replay_evidence
+from cryptokolagent.application.workspace_ai import WorkspaceAISettings, workspace_ai
 from cryptokolagent.application.decision_digest import legacy_actions
 from cryptokolagent.application.live_observation import inspect_available_market, sentiment_status
 from cryptokolagent.application.market_refresh import RefreshRejected, refresh_market_cache
@@ -168,12 +169,20 @@ def install_research_routes(app, jobs: ResearchJobs | None = None, *, data_dir: 
             return JSONResponse(jsonable_encoder({
                 "as_of": now, "symbol": symbol, "markets": charts, "sentiment": sentiment,
             }), headers=NO_STORE)
+        try:
+            ai_enabled = WorkspaceAISettings().CKA_AI_ANALYST_ENABLED
+        except Exception:
+            ai_enabled = False
+        audit_rows = [] if ai_enabled else None
         recommendation_results, evaluated = workspace_recommendations(
             cache_dir, inputs_dir, jobs.path.parent, now, updates, grouped=True, symbol=symbol,
+            audit_rows=audit_rows,
         )
+        ai_review = workspace_ai.review(symbol, recommendation_results, audit_rows or [])
         return JSONResponse(jsonable_encoder({
             "as_of": now, "symbol": symbol, "markets": charts, "recommendations": legacy_actions(recommendation_results),
             "recommendation_results": recommendation_results,
+            "ai_review": ai_review,
             "evaluated": evaluated, "evaluation_count": len(workspace_strategies(symbol)),
             "refresh": updates, "sentiment": sentiment,
         }), headers=NO_STORE)

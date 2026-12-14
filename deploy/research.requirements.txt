@@ -9,6 +9,7 @@ h11==0.16.0
 idna==3.18
 numpy==2.5.1
 opentelemetry-api==1.45.1
+openai>=1.60,<3
 pandas==3.0.5
 pydantic==2.13.4
 pydantic-core==2.46.4
